@@ -1,5 +1,6 @@
 import { getAddress, type Hex } from "viem";
 import { getClient } from "../provider";
+import { isContract } from "./detector";
 
 // well-known storage slots for proxy patterns
 const PROXY_SLOTS = {
@@ -71,6 +72,37 @@ export interface ProxyResult {
   isProxy: boolean;
   implementationAddress: string | null;
   proxyType: string | null;
+  // M4-D/E + N-6: split definitive failures from transient ones.
+  //  - implWarning: we successfully checked and the impl slot points at a
+  //    non-contract (caller should refuse — retrying won't help).
+  //  - implError: we couldn't check (RPC timeout, etc) — caller should
+  //    treat as a transient upstream failure (503) so retry is sensible.
+  implWarning?: string;
+  implError?: string;
+}
+
+async function finalize(
+  isProxyResult: true,
+  impl: string,
+  proxyType: string
+): Promise<ProxyResult> {
+  let implWarning: string | undefined;
+  let implError: string | undefined;
+  try {
+    const ok = await isContract(impl);
+    if (!ok) {
+      implWarning = `Proxy ${proxyType} implementation slot points at ${impl}, which is NOT a deployed contract. Logs and ABI fetch will fail.`;
+    }
+  } catch (err) {
+    implError = `Could not verify implementation ${impl} is a contract: ${(err as Error).message}`;
+  }
+  return {
+    isProxy: true,
+    implementationAddress: impl,
+    proxyType,
+    implWarning,
+    implError,
+  };
 }
 
 // check slots in order of likelihood — EIP-1967 first since it's most common
@@ -78,11 +110,7 @@ export async function resolveProxy(address: string): Promise<ProxyResult> {
   // EIP-1967 implementation (most common by far)
   const eip1967Impl = await readAddressFromSlot(address, PROXY_SLOTS.EIP_1967);
   if (eip1967Impl) {
-    return {
-      isProxy: true,
-      implementationAddress: eip1967Impl,
-      proxyType: "EIP-1967",
-    };
+    return finalize(true, eip1967Impl, "EIP-1967");
   }
 
   // EIP-1967 beacon
@@ -93,32 +121,20 @@ export async function resolveProxy(address: string): Promise<ProxyResult> {
   if (beacon) {
     const impl = await resolveBeacon(beacon);
     if (impl) {
-      return {
-        isProxy: true,
-        implementationAddress: impl,
-        proxyType: "EIP-1967 Beacon",
-      };
+      return finalize(true, impl, "EIP-1967 Beacon");
     }
   }
 
   // EIP-1822 / UUPS
   const eip1822Impl = await readAddressFromSlot(address, PROXY_SLOTS.EIP_1822);
   if (eip1822Impl) {
-    return {
-      isProxy: true,
-      implementationAddress: eip1822Impl,
-      proxyType: "EIP-1822 (UUPS)",
-    };
+    return finalize(true, eip1822Impl, "EIP-1822 (UUPS)");
   }
 
   // OZ legacy
   const ozImpl = await readAddressFromSlot(address, PROXY_SLOTS.OZ_LEGACY);
   if (ozImpl) {
-    return {
-      isProxy: true,
-      implementationAddress: ozImpl,
-      proxyType: "OpenZeppelin (legacy)",
-    };
+    return finalize(true, ozImpl, "OpenZeppelin (legacy)");
   }
 
   return { isProxy: false, implementationAddress: null, proxyType: null };

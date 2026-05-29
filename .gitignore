@@ -1,6 +1,10 @@
 node_modules/
 dist/
 output/
+.next/
+web/data/
 .env
+.env.local
+.env*.local
 *.log
 .DS_Store

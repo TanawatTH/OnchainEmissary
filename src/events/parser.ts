@@ -26,17 +26,23 @@ export function extractEvents(abi: any[]): ContractEvent[] {
 
     const paramTypes = params.map((p) => p.type).join(",");
     const signature = `${entry.name}(${paramTypes})`;
+    const isAnonymous = entry.anonymous === true;
 
-    const topicHash = toEventHash({
-      type: "event",
-      name: entry.name,
-      inputs: entry.inputs,
-    });
+    // M1-E: don't compute topic0 for anonymous events — they don't emit one.
+    // Subscribing by the computed hash would never fire a real log.
+    const topicHash = isAnonymous
+      ? null
+      : toEventHash({
+          type: "event",
+          name: entry.name,
+          inputs: entry.inputs,
+        });
 
     events.push({
       name: entry.name,
       signature,
       topicHash,
+      anonymous: isAnonymous ? true : undefined,
       params,
     });
   }

@@ -20,9 +20,10 @@ export async function fetchAbi(address: string): Promise<any[]> {
 
     const res = await fetch(url.toString());
 
-    // rate limited — retry
-    if (res.status === 429) {
-      lastError = new Error("Arbiscan rate limit hit");
+    // M4-B: retry on 5xx (transient upstream issues) AND on 429 (rate-limited).
+    // 4xx other than 429 are caller errors — fail fast.
+    if (res.status === 429 || res.status >= 500) {
+      lastError = new Error(`Arbiscan transient error ${res.status}`);
       continue;
     }
 
@@ -38,7 +39,16 @@ export async function fetchAbi(address: string): Promise<any[]> {
       );
     }
 
-    return JSON.parse(data.result);
+    // M4-A: surface a clear error when Arbiscan returns something that isn't
+    // valid JSON in the result field (rare but happens during partial outages
+    // or when an HTML error page leaks through the API).
+    try {
+      return JSON.parse(data.result);
+    } catch {
+      throw new Error(
+        `Arbiscan returned malformed ABI for ${address}`
+      );
+    }
   }
 
   throw lastError || new Error("Arbiscan fetch failed after retries");
