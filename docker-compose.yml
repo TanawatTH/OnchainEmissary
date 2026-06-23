@@ -1,0 +1,41 @@
+# OnchainEmissary — single-container deployment.
+#
+# IMPORTANT: run exactly ONE replica. The watcher is an in-process poller with
+# no distributed lock; two containers would double-scan and race. Scaling is
+# vertical (bigger box), not horizontal. The named volume keeps the SQLite DB
+# (subscriptions + delivery history) across restarts and redeploys.
+
+services:
+  emissary:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: onchain-emissary:latest
+    container_name: onchain-emissary
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    # Credentials + tuning. Copy .env.example → .env and fill it in.
+    env_file:
+      - .env
+    environment:
+      # Pin the DB onto the mounted volume (overrides any value in .env).
+      EMISSARY_DB_PATH: /data/emissary.db
+    volumes:
+      - emissary-data:/data
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    # Graceful shutdown: the watcher traps SIGTERM, clears its interval and
+    # checkpoints the WAL. Give an in-flight RPC round-trip time to settle.
+    stop_grace_period: 30s
+
+volumes:
+  emissary-data:

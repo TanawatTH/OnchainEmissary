@@ -103,3 +103,44 @@ src/
 - **viem** — Arbitrum RPC calls, address checksumming, event hashing
 - **chalk** — terminal colors
 - **dotenv** — env loading
+
+## Web app & alerts service
+
+The CLI above is the M1 cataloger. The full product — discovery UI, permissionless
+subscriptions, the onchain watcher, and multi-channel delivery (Telegram, Discord,
+email, X) — lives in [`web/`](web/) as a Next.js app that reuses this `src/` logic
+via the `@m1/*` path alias.
+
+```bash
+cd web
+npm install
+npm run dev          # http://localhost:3000
+```
+
+The watcher starts automatically with the server (Next.js instrumentation) and
+polls Arbitrum for logs matching active subscriptions.
+
+## Tests
+
+End-to-end integration tests cover the full flow — detection → subscribe →
+watcher tick → dispatch → recorded delivery — with the chain and channels mocked,
+so they run anywhere with no secrets:
+
+```bash
+cd web
+npm test                         # integration suite (mocked)
+EMISSARY_LIVE_SMOKE=1 npm test   # also hits real Arbiscan/RPC for discovery
+```
+
+## Production deployment
+
+The service runs as a single container with a persistent volume for the SQLite
+database:
+
+```bash
+cp .env.example .env             # fill in ARBISCAN_API_KEY + channel creds
+docker compose up -d --build
+```
+
+See [`DEPLOY.md`](DEPLOY.md) for hosts, persistence/backups, health probes, and
+the single-instance constraint.

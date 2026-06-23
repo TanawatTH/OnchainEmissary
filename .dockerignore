@@ -1,0 +1,23 @@
+# Never copy host-built artifacts into the image. In particular, host
+# node_modules contains a macOS-built better-sqlite3 binary that would break
+# the Linux runtime — the image must build its own via `npm ci`.
+**/node_modules
+**/.next
+dist
+output
+web/data
+.git
+.github
+*.log
+# Env files at any depth. web/.env.local is a symlink to ../.env; copying the
+# dangling link breaks `next build`. Runtime env comes from the container, not
+# a baked-in file.
+.env
+**/.env
+**/.env.local
+**/.env*.local
+.DS_Store
+# Tests + their tooling aren't needed in the production image.
+web/tests
+web/vitest.config.ts
+scratchpad
