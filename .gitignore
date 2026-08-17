@@ -2,6 +2,7 @@ node_modules/
 dist/
 output/
 .next/
+*.tsbuildinfo
 web/data/
 .env
 .env.local

@@ -27,6 +27,51 @@ interface Bucket {
 
 const STALE_MS = 10 * 60_000;
 
+/**
+ * M6: open CORS on the API.
+ *
+ * The integration examples embed Emissary directly in a protocol's own
+ * frontend, which means the browser calls these routes from a different
+ * origin. A wildcard origin is the correct setting here rather than a
+ * loosening of one: the API is permissionless by design, carries no cookies
+ * or auth headers, and returns nothing that isn't already public onchain
+ * data. Credentials are deliberately never allowed, so no browser will attach
+ * ambient session state to these requests. Abuse control stays where it
+ * belongs — the per-IP rate limits below, which apply the same to same-origin
+ * and cross-origin callers.
+ */
+const CORS_HEADERS: Record<string, string> = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-methods": "GET, POST, DELETE, OPTIONS",
+  "access-control-allow-headers": "content-type",
+  "access-control-max-age": "86400",
+};
+
+/**
+ * ...with one exception. /alerts/test sends a message to an arbitrary Telegram
+ * chat id or Discord webhook — it is the only route that emits traffic to a
+ * third party the caller names. Every other route reads public data or writes
+ * a row.
+ *
+ * The per-IP limit is the abuse control for it, and a wildcard origin is
+ * exactly what dissolves that: any page a victim visits can drive the route
+ * from the visitor's own browser, so the attacker gets one bucket per visitor
+ * instead of one bucket. A server-side attacker could always spend their own
+ * IPs; what a wildcard adds is other people's.
+ *
+ * No integrator needs this route cross-origin — an embedded widget subscribes,
+ * it doesn't send test messages — so scoping it out costs nothing. It stays
+ * fully available same-origin and to any server-side caller, since CORS
+ * constrains browsers only.
+ */
+const NO_CORS_PATHS = new Set(["/api/alerts/test"]);
+
+function withCors(res: NextResponse, pathname: string): NextResponse {
+  if (NO_CORS_PATHS.has(pathname)) return res;
+  for (const [k, v] of Object.entries(CORS_HEADERS)) res.headers.set(k, v);
+  return res;
+}
+
 // Per-route limits (requests / minute / IP). Env overrides supported for
 // operators who want to tune live.
 const ROUTE_LIMITS: { path: string; method?: string; perMin: number }[] = [
@@ -49,6 +94,12 @@ const ROUTE_LIMITS: { path: string; method?: string; perMin: number }[] = [
 
 const DEFAULT_WRITE_PER_MIN = Number(
   process.env.EMISSARY_WRITE_RATE_PER_MIN ?? 20
+);
+
+// Preflights are answered from memory, so this is generous — one embedded
+// widget can legitimately fire several per page load.
+const PREFLIGHT_PER_MIN = Number(
+  process.env.EMISSARY_PREFLIGHT_RATE_PER_MIN ?? 60
 );
 
 // Per-(ip,route) buckets — a flood on one endpoint shouldn't burn through
@@ -96,23 +147,46 @@ function pickLimit(
 }
 
 export function middleware(req: NextRequest) {
-  const pick = pickLimit(req.nextUrl.pathname, req.method);
-  if (!pick) return NextResponse.next();
+  const { pathname } = req.nextUrl;
+
+  // Preflight never reaches a route handler (none of them export OPTIONS),
+  // so it has to be answered here or every cross-origin POST fails. It gets
+  // its own bucket rather than skipping the limiter: serving it is cheap but
+  // not free, and an unmetered method is an unmetered method.
+  if (req.method === "OPTIONS") {
+    if (!take(`${ipOf(req)}|preflight`, PREFLIGHT_PER_MIN)) {
+      // Deliberately without CORS headers — a browser that can't read the
+      // preflight will not send the request it was asking about.
+      return new NextResponse(null, {
+        status: 429,
+        headers: { "retry-after": "30" },
+      });
+    }
+    return withCors(new NextResponse(null, { status: 204 }), pathname);
+  }
+
+  const pick = pickLimit(pathname, req.method);
+  if (!pick) return withCors(NextResponse.next(), pathname);
 
   const ip = ipOf(req);
   if (!take(`${ip}|${pick.bucketKey}`, pick.perMin)) {
-    return NextResponse.json(
-      {
-        ok: false,
-        error: `Rate limit exceeded: ${pick.perMin} requests per minute per IP for ${req.method} ${req.nextUrl.pathname}.`,
-      },
-      {
-        status: 429,
-        headers: { "retry-after": "30" },
-      }
+    // CORS headers on the 429 too — without them the browser reports an
+    // opaque network error and the integrator can't see the real reason.
+    return withCors(
+      NextResponse.json(
+        {
+          ok: false,
+          error: `Rate limit exceeded: ${pick.perMin} requests per minute per IP for ${req.method} ${req.nextUrl.pathname}.`,
+        },
+        {
+          status: 429,
+          headers: { "retry-after": "30" },
+        }
+      ),
+      pathname
     );
   }
-  return NextResponse.next();
+  return withCors(NextResponse.next(), pathname);
 }
 
 export const config = {

@@ -378,31 +378,6 @@ button {
   color: var(--text-muted);
 }
 
-.sample-pill {
-  padding: 6px 12px;
-  background: transparent;
-  border: 1px solid var(--line-2);
-  color: var(--text-dim);
-  border-radius: 999px;
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  font-family: var(--mono);
-  text-transform: uppercase;
-}
-
-.sample-pill:hover:not(:disabled) {
-  border-color: var(--cyan);
-  color: var(--cyan);
-  background: var(--cyan-soft);
-}
-
-.sample-pill:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 /* ─── section header ──────────────────────────────────── */
 .section {
   margin-bottom: 32px;
@@ -1455,5 +1430,340 @@ button {
   .sub-delete {
     grid-column: 2 / 3;
     grid-row: 1 / 2;
+  }
+}
+
+/* ─── M6: protocol templates ──────────────────────────── */
+.templates-section {
+  margin-top: 40px;
+}
+
+.templates-lead {
+  margin: 0 0 18px;
+  max-width: 62ch;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-dim);
+}
+
+.template-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.template-filter {
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid var(--line-2);
+  color: var(--text-muted);
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.template-filter:hover {
+  color: var(--text-dim);
+  border-color: var(--line-bright);
+}
+
+.template-filter.active {
+  color: var(--cyan);
+  border-color: var(--cyan);
+  background: var(--cyan-soft);
+}
+
+.template-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.template-card {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition:
+    border-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.template-card:hover {
+  border-color: var(--line-bright);
+  transform: translateY(-2px);
+}
+
+.template-card.active {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 1px var(--cyan-soft);
+}
+
+.template-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.template-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.template-protocol {
+  font-family: var(--display);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+.template-title {
+  font-size: 13px;
+  color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.template-cat {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cat-lending {
+  color: var(--green);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+.cat-dex {
+  color: var(--cyan);
+  border-color: rgba(34, 211, 238, 0.35);
+}
+.cat-perps {
+  color: var(--magenta);
+  border-color: rgba(244, 114, 182, 0.35);
+}
+.cat-governance {
+  color: var(--amber);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+.cat-token,
+.cat-bridge {
+  color: var(--text-dim);
+  border-color: var(--line-2);
+}
+
+.template-summary {
+  margin: 0 0 14px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.template-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+
+.template-addr {
+  color: var(--text-faint);
+}
+
+.template-dot {
+  color: var(--text-faint);
+}
+
+.template-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: auto;
+}
+
+.template-apply {
+  padding: 9px 18px;
+  border-radius: 8px;
+  border: 1px solid var(--cyan);
+  background: var(--cyan-soft);
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.template-apply:hover:not(:disabled) {
+  background: var(--cyan);
+  color: var(--bg-ink);
+  box-shadow: 0 0 20px var(--cyan-glow);
+}
+
+.template-apply:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.template-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.template-toggle:hover {
+  color: var(--text-dim);
+  border-color: var(--line-bright);
+}
+
+.template-events {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.template-event {
+  opacity: 0.62;
+}
+
+.template-event.on {
+  opacity: 1;
+}
+
+.template-event-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.template-event-mark {
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.template-event.on .template-event-mark {
+  color: var(--cyan);
+}
+
+.template-event-name {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text);
+}
+
+/* Every measured event carries its rate; the band decides how loudly. Amber
+   is reserved for rates that will actually fill a channel, so it keeps meaning
+   something. */
+.template-event-tag {
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.template-event-tag.band-busy {
+  border-color: rgba(251, 191, 36, 0.3);
+  color: var(--amber);
+}
+
+/* Summed rate of a template's pre-selected events, shown on the card itself —
+   the one warning a user sees before clicking "Use template". */
+.template-rate {
+  color: var(--amber);
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+
+.template-event-why {
+  margin-top: 4px;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.template-banner {
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(34, 211, 238, 0.3);
+  border-left-width: 3px;
+  background: rgba(34, 211, 238, 0.06);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text-dim);
+}
+
+.template-banner strong {
+  color: var(--cyan);
+}
+
+.template-banner.drift {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.06);
+}
+
+.template-banner.drift strong {
+  color: var(--amber);
+}
+
+.template-banner-drift {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(251, 191, 36, 0.2);
+  color: var(--amber);
+  font-size: 12px;
+}
+
+.template-banner-drift span {
+  font-family: var(--mono);
+}
+
+@media (max-width: 720px) {
+  .template-grid {
+    grid-template-columns: 1fr;
   }
 }

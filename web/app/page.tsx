@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Destinations } from "@/components/destinations";
 import { Subscriptions } from "@/components/subscriptions";
+import { Templates, type AlertTemplate } from "@/components/templates";
 
 interface EventParam {
   name: string;
@@ -39,11 +40,17 @@ interface DiscoverErrorContext {
   resolvedAddress?: string;
 }
 
-const SAMPLES: { label: string; address: string }[] = [
-  { label: "Aave v3 Pool", address: "0x794a61358D6845594F94dc1DB02A252b5b4814aD" },
-  { label: "Balancer Vault", address: "0xBA12222222228d8Ba445958a75a0704d566BF2C8" },
-  { label: "Uniswap v3 Factory", address: "0x1F98431c8aD98523631AE4a59f267346ea31F984" },
-];
+// M6: what a template left behind after it was applied — used to pre-tick the
+// event list and to report drift when the live ABI no longer matches.
+interface AppliedTemplate {
+  id: string;
+  protocol: string;
+  title: string;
+  /** Event names the template asked for but discovery didn't find. */
+  missing: string[];
+  /** How many of the template's picks are actually selectable right now. */
+  matched: number;
+}
 
 function BrandMark() {
   return (
@@ -125,12 +132,17 @@ export default function Page() {
   const [result, setResult] = useState<DiscoverResult | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [subsBump, setSubsBump] = useState(0);
+  const [applied, setApplied] = useState<AppliedTemplate | null>(null);
+  // 0 until the catalog answers, so the "start from a template" line never
+  // renders ahead of the templates it refers to.
+  const [templateCount, setTemplateCount] = useState(0);
 
-  async function discover(addr: string) {
+  async function discover(addr: string, template?: AlertTemplate) {
     setError(null);
     setErrorContext(null);
     setResult(null);
     setSelected(new Set());
+    setApplied(null);
     setLoading(true);
     try {
       const res = await fetch("/api/discover", {
@@ -140,7 +152,9 @@ export default function Page() {
       });
       const env = await res.json();
       if (env.ok) {
-        setResult(env.data as DiscoverResult);
+        const data = env.data as DiscoverResult;
+        setResult(data);
+        if (template) applyTemplateTo(template, data);
       } else {
         setError(env.error ?? `Request failed (${res.status})`);
         // M2-G: discover failures sometimes carry the resolved proxy info so
@@ -155,14 +169,42 @@ export default function Page() {
     }
   }
 
+  /**
+   * M6: reconcile a template against what the chain actually reports.
+   *
+   * Templates are pinned to a signature, and a proxy upgrade can retire an
+   * event out from under one. Rather than silently ticking fewer boxes, we
+   * select only the topics the live ABI still declares and surface the rest
+   * as drift — a subscription on a retired event would never fire.
+   */
+  function applyTemplateTo(template: AlertTemplate, data: DiscoverResult) {
+    const available = new Set(
+      data.events
+        .filter((e) => e.topicHash !== null)
+        .map((e) => e.topicHash as string)
+    );
+    const wanted = template.events.filter((e) => e.recommended);
+    const present = wanted.filter((e) => available.has(e.topic0));
+    setSelected(new Set(present.map((e) => e.topic0)));
+    setApplied({
+      id: template.id,
+      protocol: template.protocol,
+      title: template.title,
+      missing: wanted
+        .filter((e) => !available.has(e.topic0))
+        .map((e) => e.name),
+      matched: present.length,
+    });
+  }
+
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (address.trim().length > 0) discover(address);
   }
 
-  function pickSample(addr: string) {
-    setAddress(addr);
-    discover(addr);
+  function applyTemplate(template: AlertTemplate) {
+    setAddress(template.address);
+    discover(template.address, template);
   }
 
   function toggle(topic: string) {
@@ -292,21 +334,22 @@ export default function Page() {
             </button>
           </form>
 
-          <div className="samples">
-            <span>Demo:</span>
-            {SAMPLES.map((s) => (
-              <button
-                key={s.address}
-                type="button"
-                className="sample-pill"
-                onClick={() => pickSample(s.address)}
-                disabled={loading}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+          {/* Only promise templates once we know there are some to point at —
+              the section below renders nothing while loading or if the
+              catalog comes back empty. */}
+          {templateCount > 0 && (
+            <div className="samples">
+              <span>Or start from a template below.</span>
+            </div>
+          )}
         </div>
+
+        <Templates
+          onApply={applyTemplate}
+          busy={loading}
+          activeId={applied?.id ?? null}
+          onLoaded={setTemplateCount}
+        />
 
         {error && (
           <div className="error fade-in">
@@ -438,6 +481,31 @@ export default function Page() {
                   )}
                 </span>
               </div>
+
+              {applied && (
+                <div
+                  className={`template-banner${
+                    applied.missing.length > 0 ? " drift" : ""
+                  }`}
+                >
+                  <div>
+                    <strong>{applied.protocol}</strong> template applied —{" "}
+                    {applied.matched} event
+                    {applied.matched === 1 ? "" : "s"} pre-selected.{" "}
+                    {applied.title}. Adjust the selection freely before
+                    subscribing.
+                  </div>
+                  {applied.missing.length > 0 && (
+                    <div className="template-banner-drift">
+                      Not found in the live ABI:{" "}
+                      <span>{applied.missing.join(", ")}</span>. The
+                      implementation was likely upgraded since this template
+                      was written — those events are left unselected because a
+                      subscription on them would never fire.
+                    </div>
+                  )}
+                </div>
+              )}
 
               {result.events.length === 0 ? (
                 <div className="empty">

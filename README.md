@@ -96,6 +96,16 @@ src/
   events/
     parser.ts           extracts events from ABI, computes topic hashes
     catalog.ts          writes JSON output
+
+web/
+  app/                  Next.js routes — discovery UI + JSON API
+  lib/
+    templates/          curated per-protocol alert templates
+    watcher/            block poller, log matching
+    alerts/             channel senders + dispatcher
+    db/                 SQLite subscriptions & delivery history
+
+examples/               integration toolkit (Node client, embeddable widget)
 ```
 
 ## Dependencies
@@ -119,6 +129,93 @@ npm run dev          # http://localhost:3000
 
 The watcher starts automatically with the server (Next.js instrumentation) and
 polls Arbitrum for logs matching active subscriptions.
+
+## Protocol templates
+
+Pasting an address and reading an ABI is still work. Templates skip it: each one
+pins a well-known Arbitrum contract to the handful of events actually worth
+watching, with a line explaining what each one means and how often it really
+fires.
+
+```
+Aave v3            liquidations, borrows, repayments, supply/withdraw
+Arbitrum DAO       proposals created, voted on, extended, queued
+Uniswap v3         new pool listings · LP position activity
+Balancer v2        vault swaps, joins/exits, new pools
+GMX v1             perp opens, closes, liquidations (quiet — v1 traffic moved to v2)
+Circle USDC        mints, burns, blacklisting, pause switch
+ARB token          delegation and voting power
+Arbitrum Bridge    withdrawals routed to their gateway
+Curve              twocrypto pool deployments
+```
+
+Applying one in the UI runs the same discovery as pasting the address — it just
+pre-selects the right events. Nothing is hardcoded past that point: templates
+produce the exact same subscriptions a hand-picked selection would.
+
+`topic0` is never written by hand. It's derived from the canonical signature, so
+a typo can't quietly become a subscription that never fires, and the drift test
+re-checks every template against the live verified ABI:
+
+```bash
+cd web
+EMISSARY_LIVE_SMOKE=1 npm test tests/templates.test.ts
+```
+
+If a protocol upgrades its implementation and retires an event, that test fails
+and names the template. Run it before shipping a template change — scheduling
+it is still to come, so for now the alarm rings only when someone types the
+command. The UI degrades safely in the meantime — it selects only the events
+the current ABI still declares and reports the rest as drift.
+
+How chatty each event is is measured rather than guessed:
+[`scripts/measure-template-volume.mjs`](scripts/measure-template-volume.mjs)
+scans every block of the last 24 hours and writes the per-event daily rate to
+`volume.json`, which is what the "≈3,600/day" badges in the UI report. A
+template whose pre-selected events add up to a busy feed says so on its card,
+before you apply it. Rates expire: a test fails once the snapshot passes 90
+days old, so re-running the script is not optional for long.
+
+A rate of 0 is ambiguous — Aave's `LiquidationCall` and an event no contract
+has ever emitted look identical. So there is a second check:
+
+```bash
+node scripts/measure-template-volume.mjs --check-liveness
+```
+
+It asks whether each pre-selected event has fired at all in 30 days. Events
+that are rare by design carry a written `quietReason` in the catalog, so every
+exception is a claim someone made on purpose rather than a zero nobody read.
+It found three pre-selected events that no contract on Arbitrum emits — a
+`TxToL1` on the bridge router that withdrawals never touch, a Curve gauge event
+deployed by a different factory, and a `ProposalExecuted` that belongs to the
+timelock rather than the Governor — all present in their verified ABIs, all
+silent for the full 540 days of history scanned.
+
+```
+GET /api/templates            whole catalog (static, cacheable)
+GET /api/templates/{id}       one template + a ready-to-post event list
+```
+
+## Integrating
+
+[`examples/`](examples/) is the integration toolkit: a dependency-free Node
+client and a drop-in browser widget, plus a full API reference in
+[`examples/README.md`](examples/README.md).
+
+```bash
+node examples/subscribe-from-template.mjs list
+node examples/subscribe-from-template.mjs subscribe aave-v3-pool --telegram 123456789
+```
+
+A protocol can offer alerts from its own dApp with one container div and one
+script — see [`examples/embed/alerts-widget.html`](examples/embed/alerts-widget.html).
+`/api/*` routes send permissive CORS headers and answer preflight, so browser
+integrations work from any origin — with one deliberate exception,
+`POST /api/alerts/test`, which stays same-origin because it is the only route
+that sends a message to a destination the caller names. There are no accounts and no keys:
+a subscription id is its own handle, which means integrators must persist the
+ids they create.
 
 ## Tests
 
